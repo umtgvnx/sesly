@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           npm install -g @tauri-apps/cli@v2
-          tauri init --ci --app-name "SesliOda" --window-title "SesliOda" --frontend-dist "../dist" --dev-url "../dist" --before-dev-command "" --before-build-command ""
-          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.identifier='com.seslioda.app';fs.writeFileSync(p,JSON.stringify(c,null,2));"
+          tauri init --ci --app-name "SesliOda" --window-title "SesliOda" --frontend-dist "../dist" --dev-url "http://localhost:1420" --before-dev-command "" --before-build-command ""
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.identifier='com.seslioda.app';if(c.build)delete c.build.devUrl;fs.writeFileSync(p,JSON.stringify(c,null,2));"
 
       - name: Windows EXE derle
         shell: bash
