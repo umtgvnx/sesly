@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SesliOda - Hafif Ses ve Mesaj Uygulaması</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Ultra-hafif CSS: Düşük RAM/CPU tüketimi, ağır animasyon yok */
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: #1e1f22;
+      color: #dbdee1;
+      overflow: hidden;
+    }
+    .speaking-ring {
+      box-shadow: 0 0 0 2px #23a55a;
+    }
+    .speaking-ring-strong {
+      box-shadow: 0 0 0 3px #23a55a;
+    }
+    .muted-ring {
+      box-shadow: 0 0 0 2px #da373c;
+    }
+    /* İnce kaydırma çubukları */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1a1b1e; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4e5058; }
+
+    /* Ses kaydırıcı (range) stili */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #4e5058;
+      height: 4px;
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+      cursor: pointer;
+    }
+    .msg-row:hover .msg-actions { opacity: 1; pointer-events: auto; }
+    .msg-actions { opacity: 0; pointer-events: none; transition: opacity 0.1s ease; }
+  </style>
+</head>
+<body class="h-screen w-screen flex bg-[#1e1f22] text-[#dbdee1] select-none">
+
+  <!-- ==================== BİLDİRİM KUTUSU (TOAST) ==================== -->
+  <div id="toast" class="fixed top-4 right-4 z-[60] hidden bg-[#23a55a] text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow-xl border border-white/10">
+    Bildirim
+  </div>
+
+  <!-- ==================== 1. SOL DAR KENAR ÇUBUĞU (SUNUCU İKONU) ==================== -->
+  <nav class="w-[64px] bg-[#1e1f22] flex flex-col items-center py-3 gap-2 shrink-0 border-r border-[#141517]">
+    <!-- Sunucu İkonu ("SO") -->
+    <button id="serverHomeBtn" title="SesliOda Ana Ekran"
+      class="w-11 h-11 rounded-2xl bg-[#5865f2] hover:rounded-xl text-white font-bold text-sm flex items-center justify-center shadow-md cursor-pointer transition-all">
+      SO
+    </button>
+
+    <div class="w-8 h-[2px] bg-[#35363c] rounded-full my-1"></div>
+
+    <!-- Sunucu / LiveKit Ayarları -->
+    <button id="railServerSettingsBtn" title="Sunucu Bağlantısı (LiveKit)"
+      class="w-11 h-11 rounded-full bg-[#2b2d31] hover:bg-[#5865f2] text-[#b5bac1] hover:text-white flex items-center justify-center cursor-pointer transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/>
+      </svg>
+    </button>
+
+    <!-- Ses Ayarları -->
+    <button id="railAudioSettingsBtn" title="Ses & Mikrofon Ayarları"
+      class="w-11 h-11 rounded-full bg-[#2b2d31] hover:bg-[#23a55a] text-[#b5bac1] hover:text-white flex items-center justify-center cursor-pointer transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+    </button>
+
+    <div class="flex-1"></div>
+
+    <!-- Genel Ayarlar Dişlisi -->
+    <button id="railSettingsBtn" title="Ayarlar"
+      class="w-10 h-10 rounded-full bg-[#2b2d31] hover:bg-[#3f4147] text-[#949ba4] hover:text-white flex items-center justify-center cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- ==================== 2. KANAL PANELİ (240px) ==================== -->
+  <aside id="channelPanel" class="w-[240px] bg-[#2b2d31] flex flex-col shrink-0 border-r border-[#1e1f22]">
+    <!-- Üst Başlık -->
+    <div class="h-12 px-4 flex items-center justify-between border-b border-[#1e1f22] shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-bold text-white text-[15px] tracking-tight truncate">SesliOda</span>
+        <span id="headerModeDot" title="Yerel Test Modu" class="w-2 h-2 rounded-full bg-[#f0b232] shrink-0"></span>
+      </div>
+      <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#1e1f22] text-[#949ba4]">TR</span>
+    </div>
+
+    <!-- Kanallar Listesi -->
+    <div class="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+      <!-- METİN KANALLARI -->
+      <div>
+        <div class="flex items-center justify-between px-1 mb-1">
+          <button id="toggleTextCatBtn" class="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4] hover:text-[#dbdee1] cursor-pointer">
+            <span id="textCatArrow" class="text-[9px]">▼</span>
+            <span>Metin Kanalları</span>
+          </button>
+          <button id="addTextChannelBtn" title="Yeni Metin Kanalı Oluştur"
+            class="text-[#949ba4] hover:text-white text-base leading-none px-1 cursor-pointer">+</button>
+        </div>
+        <div id="textChannelsList" class="space-y-0.5">
+          <!-- JS ile doldurulur -->
+        </div>
+      </div>
+
+      <!-- SES KANALLARI -->
+      <div>
+        <div class="flex items-center justify-between px-1 mb-1">
+          <button id="toggleVoiceCatBtn" class="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4] hover:text-[#dbdee1] cursor-pointer">
+            <span id="voiceCatArrow" class="text-[9px]">▼</span>
+            <span>Ses Kanalları</span>
+          </button>
+        </div>
+        <div id="voiceChannelsList" class="space-y-1">
+          <!-- JS ile doldurulur -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Aktif Ses Bağlantı Çubuğu (Sadece ses kanalındayken görünür) -->
+    <div id="voiceConnectedBar" class="hidden bg-[#232428] border-t border-[#1e1f22] px-2.5 py-2 flex items-center justify-between">
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#23a55a]"></span>
+          <span class="text-xs font-semibold text-[#23a55a] truncate">Ses Bağlı</span>
+        </div>
+        <div id="connectedVoiceName" class="text-[11px] text-[#949ba4] truncate">Genel Ses</div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="pttQuickBtn" title="Bas-Konuş (PTT) Aç/Kapat"
+          class="px-1.5 py-1 rounded text-[10px] font-bold bg-[#2b2d31] text-[#b5bac1] hover:text-white border border-[#3f4147] cursor-pointer">
+          PTT
+        </button>
+        <button id="disconnectVoiceBtn" title="Sesten Ayrıl"
+          class="p-1.5 rounded hover:bg-[#da373c]/20 text-[#b5bac1] hover:text-[#da373c] cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Alt Kullanıcı Durum Çubuğu -->
+    <div class="h-[54px] bg-[#232428] px-2 flex items-center justify-between gap-1 border-t border-[#1e1f22] shrink-0">
+      <div id="editNicknameTrigger" title="Takma adı düzenlemek için tıkla" class="flex items-center gap-2 min-w-0 flex-1 hover:bg-[#35373c] p-1 rounded cursor-pointer">
+        <div id="myBarAvatar" class="w-8 h-8 rounded-full bg-[#5865f2] text-white text-xs font-bold flex items-center justify-center shrink-0 relative">
+          <span id="myBarInitials">KO</span>
+          <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#23a55a] border-2 border-[#232428]"></span>
+        </div>
+        <div class="min-w-0">
+          <div id="myBarName" class="text-xs font-semibold text-white truncate leading-tight">Kullanıcı</div>
+          <div id="myBarStatus" class="text-[10px] text-[#949ba4] truncate leading-tight">Hazır / Yerel Test</div>
+        </div>
+      </div>
+
+      <div class="flex items-center shrink-0">
+        <!-- Mikrofon Sustur (M) -->
+        <button id="muteBtn" title="Mikrofonu Kapat (M)"
+          class="w-7 h-7 rounded flex items-center justify-center text-[#b5bac1] hover:text-white hover:bg-[#3f4147] cursor-pointer">
+          <svg id="muteIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+          </svg>
+        </button>
+        <!-- Sağırlaştır (D) -->
+        <button id="deafenBtn" title="Kulaklığı Kapat (D)"
+          class="w-7 h-7 rounded flex items-center justify-center text-[#b5bac1] hover:text-white hover:bg-[#3f4147] cursor-pointer">
+          <svg id="deafenIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 18v-6a9 9 0 0 1 18 0v6"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+          </svg>
+        </button>
+        <!-- Ayarlar -->
+        <button id="barSettingsBtn" title="Ayarlar"
+          class="w-7 h-7 rounded flex items-center justify-center text-[#b5bac1] hover:text-white hover:bg-[#3f4147] cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== 3. ANA SOHBET ALANI ==================== -->
+  <main class="flex-1 flex flex-col bg-[#313338] min-w-0">
+    <!-- Kanal Üst Çubuğu -->
+    <header class="h-12 px-4 flex items-center justify-between border-b border-[#26272d] shrink-0 gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-[#80848e] font-bold text-lg">#</span>
+        <h1 id="activeChannelTitle" class="font-bold text-white text-sm truncate">genel</h1>
+        <span class="hidden sm:inline-block h-4 w-px bg-[#3f4147] mx-1"></span>
+        <p id="activeChannelTopic" class="hidden sm:block text-xs text-[#949ba4] truncate">
+          Sohbet ve duyuru alanı • Yerel mod aktif
+        </p>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span id="pttActiveBadge" class="hidden text-[11px] font-medium bg-[#5865f2]/20 text-[#b4bdff] px-2 py-0.5 rounded border border-[#5865f2]/40">
+          Bas-Konuş: <strong id="pttActiveKeyLabel">V</strong>
+        </span>
+        <!-- Arama kutusu -->
+        <input id="searchInput" type="text" placeholder="Mesaj ara..."
+          class="hidden md:block w-36 focus:w-48 transition-all bg-[#1e1f22] text-xs text-white placeholder-[#80848e] px-2.5 py-1.5 rounded border border-transparent focus:border-[#5865f2] focus:outline-none select-text" />
+        <!-- Geçmişi Temizle -->
+        <button id="clearChannelBtn" title="Bu kanaldaki mesajları temizle"
+          class="p-1.5 rounded text-[#b5bac1] hover:text-[#da373c] hover:bg-[#3f4147] cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+        </button>
+        <!-- Üye Listesini Aç/Kapat -->
+        <button id="toggleMembersBtn" title="Üye Listesini Göster/Gizle"
+          class="p-1.5 rounded text-[#b5bac1] hover:text-white hover:bg-[#3f4147] cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mesajlar Akışı -->
+    <div id="messageList" class="flex-1 overflow-y-auto px-4 py-4 space-y-2 select-text">
+      <!-- Mesajlar JS ile çizilir -->
+    </div>
+
+    <!-- Yanıt Önizleme Şeridi -->
+    <div id="replyBar" class="hidden mx-4 mb-1 px-3 py-1.5 bg-[#2b2d31] rounded-t-lg border-t border-x border-[#3f4147] flex items-center justify-between text-xs">
+      <div class="truncate text-[#b5bac1]">
+        <span class="font-semibold text-white" id="replyTargetName">Kullanıcı</span> kişisine yanıt veriliyor:
+        <span id="replyTargetText" class="text-[#949ba4]">...</span>
+      </div>
+      <button id="cancelReplyBtn" class="ml-2 text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+    </div>
+
+    <!-- Emoji Seçici Popover -->
+    <div id="emojiPicker" class="hidden fixed bottom-20 left-[320px] z-40 bg-[#2b2d31] border border-[#3f4147] rounded-xl p-2 shadow-2xl grid grid-cols-6 gap-1">
+      <!-- Emojiler JS ile eklenir -->
+    </div>
+
+    <!-- Mesaj Yazma Kutusu -->
+    <div class="px-4 pb-4 pt-1 shrink-0">
+      <div class="bg-[#383a40] rounded-lg flex items-end gap-2 px-3 py-2 border border-transparent focus-within:border-[#5865f2]/60">
+        <button id="emojiBtn" title="Emoji ekle"
+          class="text-[#b5bac1] hover:text-white p-1 rounded cursor-pointer text-base leading-none shrink-0 mb-0.5">
+          😊
+        </button>
+        <textarea id="messageInput" rows="1" placeholder="#genel kanalına mesaj yaz..."
+          class="flex-1 bg-transparent text-sm text-white placeholder-[#80848e] resize-none focus:outline-none max-h-32 leading-5 py-0.5 select-text"></textarea>
+        <button id="sendMsgBtn" title="Gönder (Enter)"
+          class="bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold px-3 py-1.5 rounded-md cursor-pointer shrink-0">
+          Gönder
+        </button>
+      </div>
+      <div class="flex justify-between items-center mt-1 px-1 text-[10px] text-[#80848e]">
+        <span>Enter: Gönder • Shift+Enter: Yeni satır</span>
+        <span>Kısayollar: M (Sustur) • D (Sağır) • <span id="footerPttHint">V (Bas-Konuş)</span></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 4. SAĞ ÜYE LİSTESİ PANELİ (220px) ==================== -->
+  <aside id="memberPanel" class="w-[220px] bg-[#2b2d31] border-l border-[#1e1f22] flex flex-col shrink-0 hidden lg:flex">
+    <div class="h-12 px-4 flex items-center border-b border-[#1e1f22] shrink-0">
+      <span class="text-xs font-bold uppercase tracking-wider text-[#949ba4]">Üyeler — <span id="memberCountLabel">4</span></span>
+    </div>
+    <div id="memberList" class="flex-1 overflow-y-auto p-2.5 space-y-4">
+      <!-- JS ile doldurulur -->
+    </div>
+  </aside>
+
+  <!-- ==================== KİŞİ SES SEVİYESİ POPOVER ==================== -->
+  <div id="userVolumeModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div class="w-full max-w-xs bg-[#2b2d31] rounded-xl p-4 border border-[#3f4147] shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="volModalAvatar" class="w-7 h-7 rounded-full bg-[#5865f2] text-white text-xs font-bold flex items-center justify-center shrink-0">U</div>
+          <h3 id="volModalName" class="font-bold text-white text-sm truncate">Kullanıcı</h3>
+        </div>
+        <button id="closeVolModalBtn" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-[#b5bac1]">Kullanıcı Sesi</span>
+            <span id="volModalPercent" class="font-mono text-white">100%</span>
+          </div>
+          <input id="volModalSlider" type="range" min="0" max="200" value="100" class="w-full" />
+        </div>
+        <button id="volModalMuteBtn"
+          class="w-full py-1.5 rounded-lg text-xs font-semibold bg-[#3f4147] hover:bg-[#4e5058] text-white cursor-pointer">
+          Bu Kişiyi Sustur
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== YENİ METİN KANALI MODALI ==================== -->
+  <div id="newChannelModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div class="w-full max-w-sm bg-[#2b2d31] rounded-xl p-5 border border-[#3f4147] shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-white text-base">Yeni Metin Kanalı</h3>
+        <button id="closeNewChannelBtn" class="text-[#949ba4] hover:text-white cursor-pointer">✕</button>
+      </div>
+      <label class="block text-[11px] font-semibold uppercase text-[#b5bac1] mb-1.5">Kanal Adı</label>
+      <input id="newChannelNameInput" type="text" maxlength="20" placeholder="ör: sohbet-2"
+        class="w-full bg-[#1e1f22] text-white text-sm px-3 py-2 rounded-lg border border-[#3f4147] focus:border-[#5865f2] focus:outline-none mb-4 select-text" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelNewChannelBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#b5bac1] hover:text-white cursor-pointer">İptal</button>
+        <button id="confirmNewChannelBtn" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5865f2] hover:bg-[#4752c4] text-white cursor-pointer">Oluştur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== AYARLAR MODALI (SES & SUNUCU / LIVEKIT) ==================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+    <div class="w-full max-w-2xl bg-[#2b2d31] rounded-xl border border-[#3f4147] shadow-2xl flex flex-col sm:flex-row overflow-hidden max-h-[90vh]">
+      <!-- Sekmeler -->
+      <div class="w-full sm:w-44 bg-[#232428] p-3 flex sm:flex-col gap-1 border-b sm:border-b-0 sm:border-r border-[#1e1f22] shrink-0">
+        <div class="hidden sm:block text-[10px] font-bold uppercase tracking-wider text-[#949ba4] px-2 pb-1">Ayarlar</div>
+        <button data-tab="audio" class="settings-tab text-left px-3 py-2 rounded-lg text-xs font-semibold bg-[#3f4147] text-white cursor-pointer">
+          Ses & Mikrofon
+        </button>
+        <button data-tab="server" class="settings-tab text-left px-3 py-2 rounded-lg text-xs font-semibold text-[#b5bac1] hover:bg-[#35373c] hover:text-white cursor-pointer">
+          Sunucu (LiveKit)
+        </button>
+      </div>
+
+      <!-- İçerik -->
+      <div class="flex-1 p-5 overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="settingsTitle" class="font-bold text-white text-base">Ses & Mikrofon Ayarları</h3>
+          <button id="closeSettingsBtn" class="text-[#949ba4] hover:text-white text-lg cursor-pointer">✕</button>
+        </div>
+
+        <!-- TAB 1: SES & MİKROFON -->
+        <div id="tab-audio" class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-[#b5bac1] mb-1">Giriş Cihazı (Mikrofon)</label>
+            <select id="micSelect" class="w-full bg-[#1e1f22] text-white text-sm px-3 py-2 rounded-lg border border-[#3f4147] focus:outline-none focus:border-[#5865f2]">
+              <option value="">Varsayılan Mikrofon</option>
+            </select>
+          </div>
+
+          <div class="space-y-2">
+            <label class="flex items-center justify-between bg-[#1e1f22] px-3 py-2 rounded-lg border border-[#3f4147]/60 cursor-pointer">
+              <span class="text-xs text-white">Yankı Engelleme (Echo Cancellation)</span>
+              <input id="echoToggle" type="checkbox" checked class="w-4 h-4 accent-[#5865f2]" />
+            </label>
+            <label class="flex items-center justify-between bg-[#1e1f22] px-3 py-2 rounded-lg border border-[#3f4147]/60 cursor-pointer">
+              <span class="text-xs text-white">Gürültü Bastırma (Noise Suppression)</span>
+              <input id="noiseToggle" type="checkbox" checked class="w-4 h-4 accent-[#5865f2]" />
+            </label>
+            <label class="flex items-center justify-between bg-[#1e1f22] px-3 py-2 rounded-lg border border-[#3f4147]/60 cursor-pointer">
+              <span class="text-xs text-white">Otomatik Kazanç Kontrolü (Auto Gain)</span>
+              <input id="agcToggle" type="checkbox" checked class="w-4 h-4 accent-[#5865f2]" />
+            </label>
+            <label class="flex items-center justify-between bg-[#1e1f22] px-3 py-2 rounded-lg border border-[#3f4147]/60 cursor-pointer">
+              <span class="text-xs text-white">Katılma / Ayrılma / Susturma Ses Efektleri</span>
+              <input id="sfxToggle" type="checkbox" checked class="w-4 h-4 accent-[#5865f2]" />
+            </label>
+          </div>
+
+          <!-- VAD Seviye Ölçer ve Eşik -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-[#b5bac1] font-semibold uppercase text-[11px]">Ses Algılama Eşiği (VAD)</span>
+              <span id="thresholdValLabel" class="font-mono text-white">18</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="5" max="80" value="18" class="w-full" />
+            <div class="mt-2 h-2.5 bg-[#1e1f22] rounded-full overflow-hidden border border-[#3f4147]/50 relative">
+              <div id="micLevelBar" class="h-full w-0 bg-[#23a55a]"></div>
+            </div>
+            <div class="flex justify-between items-center mt-2">
+              <button id="testMicBtn" class="text-xs font-semibold px-3 py-1.5 rounded bg-[#3f4147] hover:bg-[#4e5058] text-white cursor-pointer">
+                Mikrofon Testini Başlat
+              </button>
+              <span id="micTestStatus" class="text-[11px] text-[#949ba4]">Test kapalı</span>
+            </div>
+          </div>
+
+          <!-- Bas-Konuş -->
+          <div class="flex items-center justify-between bg-[#1e1f22] px-3 py-2.5 rounded-lg border border-[#3f4147]/60">
+            <div>
+              <div class="text-xs font-semibold text-white">Bas-Konuş (Push-to-Talk)</div>
+              <div class="text-[10px] text-[#949ba4]">Yazı yazarken tetiklenmez</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="bindPttBtn" class="px-3 py-1 rounded bg-[#2b2d31] hover:bg-[#3f4147] border border-[#3f4147] font-mono text-xs text-white cursor-pointer">V</button>
+              <input id="pttSettingToggle" type="checkbox" class="w-4 h-4 accent-[#5865f2]" />
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SUNUCU BAĞLANTISI (LIVEKIT) -->
+        <div id="tab-server" class="hidden space-y-4">
+          <div class="bg-[#5865f2]/15 border border-[#5865f2]/40 rounded-lg p-3 text-xs text-[#cfd5ff] leading-relaxed">
+            <strong>Bilgi:</strong> Şu an mesajlaşma ve mikrofon testi <strong>Yerel Test Modu</strong>nda çalışıyor. İleride eski bilgisayarına kendi LiveKit sunucunu kurduğunda aşağıdaki adresi ve token'ı girip kaydederek hemen bağlanabilirsin.
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-[#b5bac1] mb-1">Kullanıcı Adı (Takma Ad)</label>
+            <input id="settingsNickInput" type="text" maxlength="20" placeholder="Örn: Ahmet"
+              class="w-full bg-[#1e1f22] text-white text-sm px-3 py-2 rounded-lg border border-[#3f4147] focus:border-[#5865f2] focus:outline-none select-text" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-[#b5bac1] mb-1">LiveKit Sunucu Adresi</label>
+            <input id="serverUrlInput" type="text" placeholder="wss://senin-sunucun.ts.net:7880 veya ws://localhost:7880"
+              class="w-full bg-[#1e1f22] text-white font-mono text-xs px-3 py-2 rounded-lg border border-[#3f4147] focus:border-[#5865f2] focus:outline-none select-text" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-[#b5bac1] mb-1">Oda / Erişim Token'ı (Access Token)</label>
+            <textarea id="serverTokenInput" rows="2" placeholder="LiveKit JWT Token buraya yapıştırılır..."
+              class="w-full bg-[#1e1f22] text-white font-mono text-xs px-3 py-2 rounded-lg border border-[#3f4147] focus:border-[#5865f2] focus:outline-none resize-none select-text"></textarea>
+          </div>
+
+          <div class="flex items-center justify-between bg-[#1e1f22] px-3 py-2 rounded-lg border border-[#3f4147]/60">
+            <span class="text-xs text-[#b5bac1]">Çalışma Modu</span>
+            <span id="serverModeBadge" class="text-xs font-semibold text-[#f0b232]">Yerel Test Modu</span>
+          </div>
+
+          <button id="clearAllDataBtn" class="w-full py-2 rounded-lg text-xs font-semibold bg-[#da373c]/20 hover:bg-[#da373c] text-[#ff7b7f] hover:text-white border border-[#da373c]/40 cursor-pointer">
+            Tüm Yerel Mesaj Geçmişini Temizle
+          </button>
+        </div>
+
+        <div class="mt-5 flex justify-end gap-2 pt-3 border-t border-[#3f4147]/60">
+          <button id="saveSettingsBtn" class="bg-[#23a55a] hover:bg-[#1a8245] text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer">
+            Ayarları Kaydet
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== UYGULAMA MANTIĞI (VANILLA JS) ==================== -->
+  <script>
+    const STORAGE_KEY = "seslioda_state_v1";
+
+    // Varsayılan uygulama durumu
+    const defaultData = {
+      nickname: "Kullanıcı",
+      serverUrl: "",
+      serverToken: "",
+      audio: {
+        micId: "",
+        echo: true,
+        noise: true,
+        agc: true,
+        sfx: true,
+        threshold: 18,
+        pttEnabled: false,
+        pttKeyCode: "KeyV",
+        pttKeyLabel: "V"
+      },
+      userVolumes: {
+        "u-ahmet": 100,
+        "u-zeynep": 90,
+        "u-mehmet": 110
+      },
+      userMutes: {},
+      textChannels: [
+        { id: "genel", name: "genel", topic: "Sohbet ve duyuru alanı • Yerel mod aktif", unread: 0 },
+        { id: "oyun", name: "oyun", topic: "Oyun ekip kurma ve muhabbet kanalı", unread: 1 },
+        { id: "duyurular", name: "duyurular", topic: "Sunucu ve sürüm notları", unread: 0 }
+      ],
+      voiceChannels: [
+        { id: "genel-ses", name: "Genel Ses" },
+        { id: "oyun-odasi", name: "Oyun Odası" },
+        { id: "afk", name: "AFK" }
+      ],
+      messages: {
+        genel: [
+          {
+            id: "sys-1",
+            system: true,
+            text: "SesliOda'ya hoş geldiniz! Bu sürüm düşük RAM tüketimi için özel olarak tasarlanmıştır.",
+            ts: "00:00"
+          },
+          {
+            id: "sys-2",
+            system: true,
+            text: "Kısayollar: M ile mikrofon kapat, D ile kulaklık kapat, V (veya seçtiğin tuş) ile Bas-Konuş kullan.",
+            ts: "00:00"
+          },
+          {
+            id: "sys-3",
+            system: true,
+            text: "İleride eski PC'ye kendi LiveKit sunucunu kurduğunda sol bardaki Sunucu ikonundan adres ve token girip bağlanabilirsin.",
+            ts: "00:00"
+          }
+        ],
+        oyun: [
+          {
+            id: "m-oyun-1",
+            author: "Ahmet",
+            authorId: "u-ahmet",
+            text: "Akşam 21:00 gibi Oyun Odası'nda toplanalım mı?",
+            ts: "20:14"
+          }
+        ],
+        duyurular: [
+          {
+            id: "sys-duyuru",
+            system: true,
+            text: "SesliOda v1.0 yerel test sürümü aktif.",
+            ts: "00:00"
+          }
+        ]
+      }
+    };
+
+    // Kalıcı durum yükleme
+    function loadPersisted() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultData);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultData),
+          ...parsed,
+          audio: { ...defaultData.audio, ...(parsed.audio || {}) }
+        };
+      } catch (e) {
+        return structuredClone(defaultData);
+      }
+    }
+
+    const appData = loadPersisted();
+
+    // Çalışma zamanı durumu
+    const runtime = {
+      activeTextId: "genel",
+      activeVoiceId: null,
+      isMuted: false,
+      isDeafened: false,
+      isSpeaking: false,
+      pttPressed: false,
+      isBindingKey: false,
+      replyTo: null,
+      searchQuery: "",
+      textCatOpen: true,
+      voiceCatOpen: true,
+      micStream: null,
+      audioCtx: null,
+      analyser: null,
+      vadTimer: null,
+      activeVolUserId: null,
+      // Örnek diğer kullanıcılar (yerel testte görünüm ve ses slider testi için)
+      mockUsers: [
+        { id: "u-ahmet", name: "Ahmet", voiceChannel: "genel-ses", muted: false, speaking: false },
+        { id: "u-zeynep", name: "Zeynep", voiceChannel: "oyun-odasi", muted: true, speaking: false },
+        { id: "u-mehmet", name: "Mehmet", voiceChannel: null, muted: false, speaking: false }
+      ]
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function savePersisted() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {
+        console.warn("localStorage kayıt hatası:", e);
+      }
+    }
+
+    function showToast(msg, color = "#23a55a") {
+      const t = el("toast");
+      t.textContent = msg;
+      t.style.backgroundColor = color;
+      t.classList.remove("hidden");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    function getAvatarColor(name) {
+      const colors = ["#5865f2", "#23a55a", "#f0b232", "#da373c", "#eb459e", "#00a8fc"];
+      let hash = 0;
+      for (let i = 0; i < (name || "").length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      return colors[Math.abs(hash) % colors.length];
+    }
+
+    function getInitials(name) {
+      return (name || "K").trim().slice(0, 2).toUpperCase();
+    }
+
+    function nowTime() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 5);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    // ==================== HAFİF SES EFEKTLERİ (WEB AUDIO) ====================
+    function playBlip(type) {
+      if (!appData.audio.sfx) return;
+      try {
+        if (!runtime.audioCtx) runtime.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (runtime.audioCtx.state === "suspended") runtime.audioCtx.resume();
+        const osc = runtime.audioCtx.createOscillator();
+        const gain = runtime.audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(runtime.audioCtx.destination);
+        const now = runtime.audioCtx.currentTime;
+
+        if (type === "join") {
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(660, now + 0.09);
+        } else if (type === "leave") {
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(300, now + 0.11);
+        } else if (type === "mute") {
+          osc.frequency.setValueAtTime(380, now);
+          osc.frequency.exponentialRampToValueAtTime(240, now + 0.07);
+        } else {
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(480, now + 0.07);
+        }
+
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } catch (e) {}
+    }
+
+    // ==================== MİKROFON & VAD ====================
+    async function startMicrophone() {
+      try {
+        if (runtime.micStream) runtime.micStream.getTracks().forEach(t => t.stop());
+        const constraints = {
+          audio: {
+            deviceId: appData.audio.micId ? { exact: appData.audio.micId } : undefined,
+            echoCancellation: appData.audio.echo,
+            noiseSuppression: appData.audio.noise,
+            autoGainControl: appData.audio.agc
+          },
+          video: false
+        };
+        runtime.micStream = await navigator.mediaDevices.getUserMedia(constraints);
+        applyMicEnabled();
+        setupVAD();
+        loadMicDevices();
+        el("micTestStatus").textContent = "Mikrofon aktif";
+        el("testMicBtn").textContent = "Mikrofon Testini Durdur";
+      } catch (err) {
+        console.warn("Mikrofon açılamadı:", err);
+        showToast("Mikrofon izni verilmedi veya cihaz bulunamadı.", "#f0b232");
+      }
+    }
+
+    function stopMicrophone() {
+      if (runtime.micStream) {
+        runtime.micStream.getTracks().forEach(t => t.stop());
+        runtime.micStream = null;
+      }
+      clearInterval(runtime.vadTimer);
+      runtime.isSpeaking = false;
+      el("micLevelBar").style.width = "0%";
+      el("micTestStatus").textContent = "Test kapalı";
+      el("testMicBtn").textContent = "Mikrofon Testini Başlat";
+      updateSpeakingUI();
+    }
+
+    function applyMicEnabled() {
+      if (!runtime.micStream) return;
+      const canSend = !runtime.isMuted && !runtime.isDeafened && (!appData.audio.pttEnabled || runtime.pttPressed);
+      runtime.micStream.getAudioTracks().forEach(t => t.enabled = canSend);
+    }
+
+    function setupVAD() {
+      if (!runtime.micStream) return;
+      try {
+        if (!runtime.audioCtx) runtime.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = runtime.audioCtx.createMediaStreamSource(runtime.micStream);
+        runtime.analyser = runtime.audioCtx.createAnalyser();
+        runtime.analyser.fftSize = 256;
+        src.connect(runtime.analyser);
+
+        const data = new Uint8Array(runtime.analyser.frequencyBinCount);
+        clearInterval(runtime.vadTimer);
+        runtime.vadTimer = setInterval(() => {
+          if (!runtime.analyser) return;
+          runtime.analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          el("micLevelBar").style.width = Math.min(100, (avg / 80) * 100) + "%";
+
+          const canSend = !runtime.isMuted && !runtime.isDeafened && (!appData.audio.pttEnabled || runtime.pttPressed);
+          const speakingNow = canSend && avg > appData.audio.threshold;
+          if (speakingNow !== runtime.isSpeaking) {
+            runtime.isSpeaking = speakingNow;
+            updateSpeakingUI();
+          }
+        }, 80);
+      } catch (e) {}
+    }
+
+    async function loadMicDevices() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === "audioinput");
+        const sel = el("micSelect");
+        sel.innerHTML = `<option value="">Varsayılan Mikrofon</option>`;
+        mics.forEach((m, i) => {
+          const opt = document.createElement("option");
+          opt.value = m.deviceId;
+          opt.textContent = m.label || `Mikrofon ${i + 1}`;
+          if (m.deviceId === appData.audio.micId) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    function updateSpeakingUI() {
+      const barAv = el("myBarAvatar");
+      barAv.classList.toggle("speaking-ring", runtime.isSpeaking);
+      barAv.classList.toggle("muted-ring", runtime.isMuted || runtime.isDeafened);
+      const voiceSelfAv = document.querySelector("[data-self-voice-avatar]");
+      if (voiceSelfAv) {
+        voiceSelfAv.classList.toggle("speaking-ring", runtime.isSpeaking);
+      }
+    }
+
+    // ==================== ÇİZİM (RENDER) FONKSİYONLARI ====================
+    function renderAll() {
+      renderUserBar();
+      renderTextChannels();
+      renderVoiceChannels();
+      renderMessages();
+      renderMembers();
+      renderModeIndicators();
+    }
+
+    function renderModeIndicators() {
+      const ready = !!(appData.serverUrl && appData.serverUrl.trim());
+      el("headerModeDot").className = `w-2 h-2 rounded-full shrink-0 ${ready ? "bg-[#23a55a]" : "bg-[#f0b232]"}`;
+      el("headerModeDot").title = ready ? "Sunucu Bağlantısı Hazır" : "Yerel Test Modu";
+      el("myBarStatus").textContent = ready ? "Sunucu Hazır" : "Hazır / Yerel Test";
+      el("serverModeBadge").textContent = ready ? "Sunucu Bağlantısı Hazır" : "Yerel Test Modu";
+      el("serverModeBadge").className = `text-xs font-semibold ${ready ? "text-[#23a55a]" : "text-[#f0b232]"}`;
+
+      el("pttActiveBadge").classList.toggle("hidden", !appData.audio.pttEnabled);
+      el("pttActiveKeyLabel").textContent = appData.audio.pttKeyLabel;
+      el("footerPttHint").textContent = `${appData.audio.pttKeyLabel} (Bas-Konuş)`;
+      el("pttQuickBtn").className = `px-1.5 py-1 rounded text-[10px] font-bold border cursor-pointer ${
+        appData.audio.pttEnabled
+          ? "bg-[#5865f2] text-white border-[#5865f2]"
+          : "bg-[#2b2d31] text-[#b5bac1] hover:text-white border-[#3f4147]"
+      }`;
+    }
+
+    function renderUserBar() {
+      el("myBarName").textContent = appData.nickname;
+      el("myBarInitials").textContent = getInitials(appData.nickname);
+      el("myBarAvatar").style.backgroundColor = getAvatarColor(appData.nickname);
+
+      el("muteBtn").classList.toggle("text-[#da373c]", runtime.isMuted);
+      el("muteBtn").classList.toggle("bg-[#da373c]/15", runtime.isMuted);
+      el("deafenBtn").classList.toggle("text-[#da373c]", runtime.isDeafened);
+      el("deafenBtn").classList.toggle("bg-[#da373c]/15", runtime.isDeafened);
+
+      el("voiceConnectedBar").classList.toggle("hidden", !runtime.activeVoiceId);
+      if (runtime.activeVoiceId) {
+        const vc = appData.voiceChannels.find(c => c.id === runtime.activeVoiceId);
+        el("connectedVoiceName").textContent = vc ? vc.name : runtime.activeVoiceId;
+      }
+      updateSpeakingUI();
+    }
+
+    function renderTextChannels() {
+      const box = el("textChannelsList");
+      box.classList.toggle("hidden", !runtime.textCatOpen);
+      el("textCatArrow").textContent = runtime.textCatOpen ? "▼" : "▶";
+      box.innerHTML = "";
+
+      appData.textChannels.forEach(ch => {
+        const active = ch.id === runtime.activeTextId;
+        const btn = document.createElement("button");
+        btn.className = `w-full flex items-center justify-between px-2 py-1.5 rounded text-sm font-medium cursor-pointer ${
+          active ? "bg-[#3f4147] text-white" : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
+        }`;
+        btn.innerHTML = `
+          <span class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[#80848e] font-bold">#</span>
+            <span class="truncate">${escapeHtml(ch.name)}</span>
+          </span>
+          ${ch.unread && !active ? `<span class="bg-[#da373c] text-white text-[10px] font-bold px-1.5 rounded-full">${ch.unread}</span>` : ""}
+        `;
+        btn.onclick = () => {
+          runtime.activeTextId = ch.id;
+          ch.unread = 0;
+          el("activeChannelTitle").textContent = ch.name;
+          el("activeChannelTopic").textContent = ch.topic || "Sohbet kanalı";
+          el("messageInput").placeholder = `#${ch.name} kanalına mesaj yaz...`;
+          cancelReply();
+          renderTextChannels();
+          renderMessages();
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    function renderVoiceChannels() {
+      const box = el("voiceChannelsList");
+      box.classList.toggle("hidden", !runtime.voiceCatOpen);
+      el("voiceCatArrow").textContent = runtime.voiceCatOpen ? "▼" : "▶";
+      box.innerHTML = "";
+
+      appData.voiceChannels.forEach(vc => {
+        const active = vc.id === runtime.activeVoiceId;
+        const wrap = document.createElement("div");
+
+        const btn = document.createElement("button");
+        btn.className = `w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm font-medium cursor-pointer ${
+          active ? "bg-[#3f4147] text-white" : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
+        }`;
+        btn.innerHTML = `
+          <svg class="w-4 h-4 text-[#80848e] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+          </svg>
+          <span class="truncate">${escapeHtml(vc.name)}</span>
+        `;
+        btn.onclick = () => joinVoiceChannel(vc.id);
+        wrap.appendChild(btn);
+
+        // Odadaki kullanıcılar
+        const usersInRoom = [];
+        if (active) {
+          usersInRoom.push({ id: "me", name: appData.nickname, isSelf: true, muted: runtime.isMuted || runtime.isDeafened });
+        }
+        runtime.mockUsers.forEach(u => {
+          if (u.voiceChannel === vc.id) usersInRoom.push(u);
+        });
+
+        if (usersInRoom.length) {
+          const list = document.createElement("div");
+          list.className = "pl-7 pr-1 py-1 space-y-1";
+          usersInRoom.forEach(u => {
+            const row = document.createElement("div");
+            row.className = `flex items-center justify-between text-xs py-0.5 px-1.5 rounded ${u.isSelf ? "" : "hover:bg-[#35373c] cursor-pointer"}`;
+            row.innerHTML = `
+              <div class="flex items-center gap-2 min-w-0">
+                <span ${u.isSelf ? "data-self-voice-avatar" : ""}
+                  class="w-5 h-5 rounded-full text-[9px] font-bold text-white flex items-center justify-center shrink-0 ${u.isSelf && runtime.isSpeaking ? "speaking-ring" : ""}"
+                  style="background-color:${getAvatarColor(u.name)}">${getInitials(u.name)}</span>
+                <span class="truncate ${u.isSelf ? "text-white font-medium" : "text-[#b5bac1]"}">${escapeHtml(u.name)}</span>
+              </div>
+              ${u.muted || appData.userMutes[u.id] ? '<span class="text-[#da373c] text-[10px]">🔇</span>' : ""}
+            `;
+            if (!u.isSelf) row.onclick = () => openVolumeModal(u);
+            list.appendChild(row);
+          });
+          wrap.appendChild(list);
+        }
+
+        box.appendChild(wrap);
+      });
+    }
+
+    function renderMessages() {
+      const box = el("messageList");
+      const msgs = appData.messages[runtime.activeTextId] || [];
+      const q = runtime.searchQuery.trim().toLowerCase();
+      const filtered = q ? msgs.filter(m => m.text.toLowerCase().includes(q) || (m.author || "").toLowerCase().includes(q)) : msgs;
+
+      box.innerHTML = "";
+      if (!filtered.length) {
+        box.innerHTML = `<div class="text-center text-xs text-[#80848e] py-10">Bu kanalda henüz mesaj yok.</div>`;
+        return;
+      }
+
+      filtered.forEach(m => {
+        if (m.system) {
+          const div = document.createElement("div");
+          div.className = "flex items-center gap-2 px-2 py-1 text-xs text-[#949ba4]";
+          div.innerHTML = `
+            <span class="text-[#23a55a] font-bold">→</span>
+            <span>${escapeHtml(m.text)}</span>
+            <span class="text-[10px] text-[#6d6f78] ml-auto shrink-0">${m.ts}</span>
+          `;
+          box.appendChild(div);
+          return;
+        }
+
+        const isMine = m.authorId === "me";
+        const row = document.createElement("div");
+        row.className = "msg-row group flex items-start gap-3 px-2 py-1.5 rounded-lg hover:bg-[#2e3035] relative";
+
+        row.innerHTML = `
+          <div class="w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+               style="background-color:${getAvatarColor(m.author)}">${getInitials(m.author)}</div>
+          <div class="flex-1 min-w-0">
+            ${m.replyTo ? `
+              <div class="text-[11px] text-[#949ba4] mb-0.5 flex items-center gap-1">
+                <span>↳</span>
+                <span class="font-semibold text-[#b5bac1]">${escapeHtml(m.replyTo.author)}</span>:
+                <span class="truncate max-w-xs">${escapeHtml(m.replyTo.text)}</span>
+              </div>
+            ` : ""}
+            <div class="flex items-baseline gap-2">
+              <span class="text-sm font-semibold text-white">${escapeHtml(m.author)}</span>
+              <span class="text-[10px] text-[#80848e]">${m.ts}</span>
+            </div>
+            <div class="text-sm text-[#dbdee1] whitespace-pre-wrap break-words leading-snug mt-0.5">${escapeHtml(m.text)}</div>
+          </div>
+          <div class="msg-actions absolute right-2 top-1 bg-[#2b2d31] border border-[#3f4147] rounded-md flex items-center shadow">
+            <button data-reply="${m.id}" title="Yanıtla" class="px-2 py-1 text-[11px] text-[#b5bac1] hover:text-white cursor-pointer">↩</button>
+            ${isMine ? `<button data-del="${m.id}" title="Sil" class="px-2 py-1 text-[11px] text-[#b5bac1] hover:text-[#da373c] cursor-pointer">🗑</button>` : ""}
+          </div>
+        `;
+
+        const rBtn = row.querySelector(`[data-reply="${m.id}"]`);
+        if (rBtn) rBtn.onclick = () => startReply(m);
+        const dBtn = row.querySelector(`[data-del="${m.id}"]`);
+        if (dBtn) dBtn.onclick = () => deleteMessage(m.id);
+
+        box.appendChild(row);
+      });
+
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderMembers() {
+      const box = el("memberList");
+      const all = [
+        { id: "me", name: appData.nickname, isSelf: true, voiceChannel: runtime.activeVoiceId, muted: runtime.isMuted || runtime.isDeafened },
+        ...runtime.mockUsers
+      ];
+      el("memberCountLabel").textContent = all.length;
+
+      box.innerHTML = `
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-[#949ba4] px-1 mb-1.5">Çevrimiçi — ${all.length}</div>
+          <div id="onlineUsersInner" class="space-y-1"></div>
+        </div>
+      `;
+      const inner = el("onlineUsersInner");
+
+      all.forEach(u => {
+        const vol = appData.userVolumes[u.id] ?? 100;
+        const mutedLocal = !!appData.userMutes[u.id];
+        const item = document.createElement("div");
+        item.className = `flex items-center justify-between px-1.5 py-1.5 rounded-lg ${u.isSelf ? "" : "hover:bg-[#35373c] cursor-pointer"}`;
+        item.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 relative ${u.isSelf && runtime.isSpeaking ? "speaking-ring" : ""}"
+                 style="background-color:${getAvatarColor(u.name)}">
+              ${getInitials(u.name)}
+              <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#23a55a] border-2 border-[#2b2d31]"></span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${escapeHtml(u.name)} ${u.isSelf ? '<span class="text-[10px] text-[#949ba4]">(Sen)</span>' : ""}</div>
+              <div class="text-[10px] text-[#949ba4] truncate">
+                ${u.voiceChannel ? "🔊 Seste" : "Çevrimiçi"} ${!u.isSelf ? `• ${mutedLocal ? "Sessiz" : vol + "%"}` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+        if (!u.isSelf) item.onclick = () => openVolumeModal(u);
+        inner.appendChild(item);
+      });
+    }
+
+    // ==================== AKSİYONLAR ====================
+    function joinVoiceChannel(channelId) {
+      if (runtime.activeVoiceId === channelId) return;
+      runtime.activeVoiceId = channelId;
+      playBlip("join");
+      if (!runtime.micStream) startMicrophone();
+      const vc = appData.voiceChannels.find(c => c.id === channelId);
+      addSystemMessage(`${appData.nickname}, ${vc ? vc.name : channelId} kanalına katıldı.`);
+      renderUserBar();
+      renderVoiceChannels();
+      renderMembers();
+      showToast(`${vc ? vc.name : channelId} kanalına bağlandın.`);
+    }
+
+    function leaveVoiceChannel() {
+      if (!runtime.activeVoiceId) return;
+      const vc = appData.voiceChannels.find(c => c.id === runtime.activeVoiceId);
+      runtime.activeVoiceId = null;
+      playBlip("leave");
+      addSystemMessage(`${appData.nickname}, ${vc ? vc.name : "ses"} kanalından ayrıldı.`);
+      renderUserBar();
+      renderVoiceChannels();
+      renderMembers();
+    }
+
+    function toggleMute() {
+      runtime.isMuted = !runtime.isMuted;
+      if (!runtime.isMuted && runtime.isDeafened) runtime.isDeafened = false;
+      playBlip(runtime.isMuted ? "mute" : "unmute");
+      applyMicEnabled();
+      renderUserBar();
+      renderVoiceChannels();
+    }
+
+    function toggleDeafen() {
+      runtime.isDeafened = !runtime.isDeafened;
+      playBlip(runtime.isDeafened ? "mute" : "unmute");
+      applyMicEnabled();
+      renderUserBar();
+      renderVoiceChannels();
+    }
+
+    function addSystemMessage(text) {
+      if (!appData.messages[runtime.activeTextId]) appData.messages[runtime.activeTextId] = [];
+      appData.messages[runtime.activeTextId].push({
+        id: "sys-" + Date.now(),
+        system: true,
+        text,
+        ts: nowTime()
+      });
+      savePersisted();
+      renderMessages();
+    }
+
+    function sendMessage() {
+      const inp = el("messageInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      if (!appData.messages[runtime.activeTextId]) appData.messages[runtime.activeTextId] = [];
+      appData.messages[runtime.activeTextId].push({
+        id: "m-" + Date.now(),
+        author: appData.nickname,
+        authorId: "me",
+        text,
+        ts: nowTime(),
+        replyTo: runtime.replyTo ? { author: runtime.replyTo.author, text: runtime.replyTo.text } : null
+      });
+      inp.value = "";
+      inp.style.height = "auto";
+      cancelReply();
+      savePersisted();
+      renderMessages();
+    }
+
+    function deleteMessage(msgId) {
+      const arr = appData.messages[runtime.activeTextId] || [];
+      appData.messages[runtime.activeTextId] = arr.filter(m => m.id !== msgId);
+      savePersisted();
+      renderMessages();
+    }
+
+    function startReply(msg) {
+      runtime.replyTo = msg;
+      el("replyTargetName").textContent = msg.author;
+      el("replyTargetText").textContent = msg.text.slice(0, 60);
+      el("replyBar").classList.remove("hidden");
+      el("messageInput").focus();
+    }
+
+    function cancelReply() {
+      runtime.replyTo = null;
+      el("replyBar").classList.add("hidden");
+    }
+
+    function openVolumeModal(user) {
+      runtime.activeVolUserId = user.id;
+      const vol = appData.userVolumes[user.id] ?? 100;
+      const muted = !!appData.userMutes[user.id];
+      el("volModalName").textContent = user.name;
+      el("volModalAvatar").textContent = getInitials(user.name);
+      el("volModalAvatar").style.backgroundColor = getAvatarColor(user.name);
+      el("volModalSlider").value = vol;
+      el("volModalPercent").textContent = `${vol}%`;
+      el("volModalMuteBtn").textContent = muted ? "Sesi Tekrar Aç" : "Bu Kişiyi Sustur";
+      el("userVolumeModal").classList.remove("hidden");
+    }
+
+    function openSettings(tab = "audio") {
+      el("settingsNickInput").value = appData.nickname;
+      el("serverUrlInput").value = appData.serverUrl || "";
+      el("serverTokenInput").value = appData.serverToken || "";
+      el("echoToggle").checked = appData.audio.echo;
+      el("noiseToggle").checked = appData.audio.noise;
+      el("agcToggle").checked = appData.audio.agc;
+      el("sfxToggle").checked = appData.audio.sfx;
+      el("thresholdSlider").value = appData.audio.threshold;
+      el("thresholdValLabel").textContent = appData.audio.threshold;
+      el("pttSettingToggle").checked = appData.audio.pttEnabled;
+      el("bindPttBtn").textContent = appData.audio.pttKeyLabel;
+      loadMicDevices();
+      switchSettingsTab(tab);
+      el("settingsModal").classList.remove("hidden");
+    }
+
+    function switchSettingsTab(tab) {
+      el("tab-audio").classList.toggle("hidden", tab !== "audio");
+      el("tab-server").classList.toggle("hidden", tab !== "server");
+      el("settingsTitle").textContent = tab === "audio" ? "Ses & Mikrofon Ayarları" : "Sunucu Bağlantısı (LiveKit)";
+      document.querySelectorAll(".settings-tab").forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle("bg-[#3f4147]", active);
+        btn.classList.toggle("text-white", active);
+        btn.classList.toggle("text-[#b5bac1]", !active);
+      });
+    }
+
+    // ==================== OLAY DİNLEYİCİLERİ ====================
+    el("toggleTextCatBtn").onclick = () => { runtime.textCatOpen = !runtime.textCatOpen; renderTextChannels(); };
+    el("toggleVoiceCatBtn").onclick = () => { runtime.voiceCatOpen = !runtime.voiceCatOpen; renderVoiceChannels(); };
+    el("toggleMembersBtn").onclick = () => el("memberPanel").classList.toggle("hidden");
+
+    el("muteBtn").onclick = toggleMute;
+    el("deafenBtn").onclick = toggleDeafen;
+    el("disconnectVoiceBtn").onclick = leaveVoiceChannel;
+    el("pttQuickBtn").onclick = () => {
+      appData.audio.pttEnabled = !appData.audio.pttEnabled;
+      savePersisted();
+      applyMicEnabled();
+      renderModeIndicators();
+      showToast(appData.audio.pttEnabled ? `Bas-Konuş açıldı (${appData.audio.pttKeyLabel})` : "Bas-Konuş kapatıldı");
+    };
+
+    el("railServerSettingsBtn").onclick = () => openSettings("server");
+    el("railAudioSettingsBtn").onclick = () => openSettings("audio");
+    el("railSettingsBtn").onclick = () => openSettings("audio");
+    el("barSettingsBtn").onclick = () => openSettings("audio");
+    el("editNicknameTrigger").onclick = () => openSettings("server");
+    el("closeSettingsBtn").onclick = () => el("settingsModal").classList.add("hidden");
+
+    document.querySelectorAll(".settings-tab").forEach(btn => {
+      btn.onclick = () => switchSettingsTab(btn.dataset.tab);
+    });
+
+    el("thresholdSlider").oninput = (e) => {
+      el("thresholdValLabel").textContent = e.target.value;
+    };
+
+    el("testMicBtn").onclick = () => {
+      if (runtime.micStream) stopMicrophone();
+      else startMicrophone();
+    };
+
+    el("bindPttBtn").onclick = () => {
+      runtime.isBindingKey = true;
+      el("bindPttBtn").textContent = "Tuşa bas...";
+    };
+
+    el("saveSettingsBtn").onclick = () => {
+      const nick = el("settingsNickInput").value.trim();
+      if (nick) appData.nickname = nick;
+      appData.serverUrl = el("serverUrlInput").value.trim();
+      appData.serverToken = el("serverTokenInput").value.trim();
+      appData.audio.micId = el("micSelect").value;
+      appData.audio.echo = el("echoToggle").checked;
+      appData.audio.noise = el("noiseToggle").checked;
+      appData.audio.agc = el("agcToggle").checked;
+      appData.audio.sfx = el("sfxToggle").checked;
+      appData.audio.threshold = parseInt(el("thresholdSlider").value, 10);
+      appData.audio.pttEnabled = el("pttSettingToggle").checked;
+      savePersisted();
+      applyMicEnabled();
+      renderAll();
+      el("settingsModal").classList.add("hidden");
+      showToast("Ayarlar kaydedildi.");
+    };
+
+    el("clearAllDataBtn").onclick = () => {
+      appData.messages = { genel: [{ id: "sys-c", system: true, text: "Tüm mesaj geçmişi temizlendi.", ts: nowTime() }] };
+      savePersisted();
+      renderMessages();
+      showToast("Mesaj geçmişi temizlendi.", "#949ba4");
+    };
+
+    // Kanal ekleme modalı
+    el("addTextChannelBtn").onclick = () => {
+      el("newChannelNameInput").value = "";
+      el("newChannelModal").classList.remove("hidden");
+      el("newChannelNameInput").focus();
+    };
+    el("closeNewChannelBtn").onclick = () => el("newChannelModal").classList.add("hidden");
+    el("cancelNewChannelBtn").onclick = () => el("newChannelModal").classList.add("hidden");
+    el("confirmNewChannelBtn").onclick = () => {
+      const raw = el("newChannelNameInput").value.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9ğüşıöç-]/g, "");
+      if (!raw) return;
+      if (!appData.textChannels.some(c => c.id === raw)) {
+        appData.textChannels.push({ id: raw, name: raw, topic: "Yeni sohbet kanalı", unread: 0 });
+        appData.messages[raw] = [{ id: "sys-" + Date.now(), system: true, text: `#${raw} kanalı oluşturuldu.`, ts: nowTime() }];
+        savePersisted();
+      }
+      runtime.activeTextId = raw;
+      el("newChannelModal").classList.add("hidden");
+      renderAll();
+    };
+
+    // Kişi ses seviyesi modalı
+    el("closeVolModalBtn").onclick = () => el("userVolumeModal").classList.add("hidden");
+    el("volModalSlider").oninput = (e) => {
+      const val = parseInt(e.target.value, 10);
+      el("volModalPercent").textContent = `${val}%`;
+      if (runtime.activeVolUserId) {
+        appData.userVolumes[runtime.activeVolUserId] = val;
+        savePersisted();
+        renderMembers();
+      }
+    };
+    el("volModalMuteBtn").onclick = () => {
+      const id = runtime.activeVolUserId;
+      if (!id) return;
+      appData.userMutes[id] = !appData.userMutes[id];
+      el("volModalMuteBtn").textContent = appData.userMutes[id] ? "Sesi Tekrar Aç" : "Bu Kişiyi Sustur";
+      savePersisted();
+      renderVoiceChannels();
+      renderMembers();
+    };
+
+    // Mesajlaşma
+    el("sendMsgBtn").onclick = sendMessage;
+    el("cancelReplyBtn").onclick = cancelReply;
+    el("searchInput").oninput = (e) => { runtime.searchQuery = e.target.value; renderMessages(); };
+    el("clearChannelBtn").onclick = () => {
+      appData.messages[runtime.activeTextId] = [{ id: "sys-" + Date.now(), system: true, text: "Kanal mesajları temizlendi.", ts: nowTime() }];
+      savePersisted();
+      renderMessages();
+      showToast("Bu kanalın geçmişi temizlendi.", "#949ba4");
+    };
+
+    el("messageInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+    el("messageInput").addEventListener("input", (e) => {
+      e.target.style.height = "auto";
+      e.target.style.height = Math.min(128, e.target.scrollHeight) + "px";
+    });
+
+    // Emoji picker
+    const EMOJIS = ["😀","😂","🤣","😍","😎","🤔","👍","👎","🔥","🎮","🎧","🎤","✅","❌","❤️","⚡","🎉","🤝"];
+    const picker = el("emojiPicker");
+    EMOJIS.forEach(em => {
+      const b = document.createElement("button");
+      b.textContent = em;
+      b.className = "w-8 h-8 rounded hover:bg-[#3f4147] text-lg flex items-center justify-center cursor-pointer";
+      b.onclick = () => {
+        el("messageInput").value += em;
+        el("messageInput").focus();
+        picker.classList.add("hidden");
+      };
+      picker.appendChild(b);
+    });
+    el("emojiBtn").onclick = (e) => {
+      e.stopPropagation();
+      picker.classList.toggle("hidden");
+    };
+    document.addEventListener("click", (e) => {
+      if (!picker.contains(e.target) && e.target !== el("emojiBtn")) picker.classList.add("hidden");
+    });
+
+    // Klavye kısayolları (M: Sustur, D: Sağırlaştır, PTT tuşu)
+    window.addEventListener("keydown", (e) => {
+      if (runtime.isBindingKey) {
+        e.preventDefault();
+        appData.audio.pttKeyCode = e.code;
+        appData.audio.pttKeyLabel = e.code === "Space" ? "Boşluk" : e.key.toUpperCase();
+        el("bindPttBtn").textContent = appData.audio.pttKeyLabel;
+        runtime.isBindingKey = false;
+        savePersisted();
+        renderModeIndicators();
+        return;
+      }
+
+      const tag = document.activeElement?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (typing) return;
+
+      if (e.code === "KeyM" && !e.repeat) { toggleMute(); }
+      else if (e.code === "KeyD" && !e.repeat) { toggleDeafen(); }
+      else if (appData.audio.pttEnabled && e.code === appData.audio.pttKeyCode && !e.repeat) {
+        runtime.pttPressed = true;
+        applyMicEnabled();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (appData.audio.pttEnabled && e.code === appData.audio.pttKeyCode) {
+        runtime.pttPressed = false;
+        applyMicEnabled();
+      }
+    });
+
+    // Başlat
+    renderAll();
+  </script>
+</body>
+</html>
